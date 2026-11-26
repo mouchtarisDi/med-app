@@ -1,6 +1,14 @@
 """PostgreSQL storage invariants, independently of future API validators."""
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timezone
+from pathlib import Path
+from queue import Queue
+from time import monotonic, sleep
+
+from alembic import command
+from alembic.config import Config
+from alembic.migration import MigrationContext
 
 import pytest
 from sqlalchemy import Date, DateTime, Integer, String, Text, inspect, select, text
@@ -224,3 +232,72 @@ def test_patient_schema(db_session):
     assert "delete" not in inspect(Clinic).relationships.patients.cascade
     assert "delete-orphan" not in inspect(Clinic).relationships.patients.cascade
     assert db_session.scalars(select(Patient)).all() == []
+
+
+
+def test_patient_migration_downgrade_and_reupgrade(migrated_engine):
+    backend_dir = Path(__file__).resolve().parents[1]
+    config = Config(str(backend_dir / "alembic.ini"))
+    config.set_main_option("script_location", str(backend_dir / "alembic"))
+    try:
+        command.downgrade(config, "a807f733a8e3")
+        with migrated_engine.connect() as connection:
+            assert MigrationContext.configure(connection).get_current_revision() == "a807f733a8e3"
+            assert not inspect(connection).has_table("patients")
+            assert inspect(connection).has_table("clinic_memberships")
+    finally:
+        command.upgrade(config, "c62f8b4e19a0")
+
+    with migrated_engine.connect() as connection:
+        assert MigrationContext.configure(connection).get_current_revision() == "c62f8b4e19a0"
+        constraints = inspect(connection).get_unique_constraints("patients")
+        assert any(c["name"] == "uq_patients_clinic_id_amka" for c in constraints)
+
+
+def test_concurrent_amka_writes_conflict_between_independent_transactions(migrated_engine):
+    clinic_table = Clinic.__table__
+    patient_table = Patient.__table__
+    with migrated_engine.begin() as connection:
+        clinic_id = connection.scalar(
+            clinic_table.insert().values(name="Synthetic Concurrency Clinic").returning(clinic_table.c.id)
+        )
+
+    insert = patient_table.insert().values(
+        clinic_id=clinic_id, amka="01234567890", first_name="Synthetic", last_name="Patient"
+    )
+    worker_pid = Queue()
+
+    def attempt_duplicate():
+        with migrated_engine.connect() as connection:
+            connection.execute(text("SET LOCAL statement_timeout = '10s'"))
+            worker_pid.put(connection.scalar(text("SELECT pg_backend_pid()")))
+            with pytest.raises(IntegrityError) as error:
+                connection.execute(insert)
+            connection.rollback()
+            assert connection.scalar(text("SELECT 1")) == 1
+            return error.value.orig.pgcode, error.value.orig.diag.constraint_name
+
+    try:
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            with migrated_engine.begin() as winner:
+                winner_pid = winner.scalar(text("SELECT pg_backend_pid()"))
+                winner.execute(insert)
+                loser = executor.submit(attempt_duplicate)
+                loser_pid = worker_pid.get(timeout=5)
+                assert loser_pid != winner_pid
+                deadline = monotonic() + 5
+                while winner_pid not in winner.scalar(
+                    text("SELECT pg_blocking_pids(:pid)"), {"pid": loser_pid}
+                ):
+                    assert monotonic() < deadline, "Duplicate insert never waited on the first transaction"
+                    sleep(0.01)
+            assert loser.result(timeout=10) == ("23505", "uq_patients_clinic_id_amka")
+
+        with migrated_engine.connect() as connection:
+            assert len(connection.execute(select(patient_table.c.id).where(
+                patient_table.c.clinic_id == clinic_id,
+            )).all()) == 1
+    finally:
+        with migrated_engine.begin() as connection:
+            connection.execute(patient_table.delete().where(patient_table.c.clinic_id == clinic_id))
+            connection.execute(clinic_table.delete().where(clinic_table.c.id == clinic_id))

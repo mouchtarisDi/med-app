@@ -283,7 +283,7 @@ def test_write_failure_rolls_back_and_remains_usable(client, data, db_session, m
 def test_only_approved_patient_routes_are_registered():
     routes = app.openapi()["paths"]
     assert set(routes["/clinics/{clinic_id}/patients"]) == {"post", "get"}
-    assert set(routes["/clinics/{clinic_id}/patients/{patient_id}"]) == {"get"}
+    assert set(routes["/clinics/{clinic_id}/patients/{patient_id}"]) == {"get", "patch"}
 
 
 @pytest.mark.parametrize("forced,status,detail", [

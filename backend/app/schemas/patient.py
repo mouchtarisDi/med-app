@@ -2,8 +2,12 @@
 
 from datetime import date, datetime, timezone
 import re
+from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
+
+
+from pydantic.json_schema import WithJsonSchema
 
 
 ASCII_WHITESPACE = " \t\n\r\f\v"
@@ -55,6 +59,30 @@ class PatientCreate(BaseModel):
         if parsed > datetime.now(timezone.utc).date():
             raise ValueError("Invalid date")
         return parsed
+
+
+PatchName = Annotated[str | None, WithJsonSchema({
+    "type": "string", "minLength": 1, "maxLength": 100,
+}, mode="validation")]
+
+
+class PatientUpdate(PatientCreate):
+    # Defaults permit omission; validators still reject explicitly supplied null names.
+    first_name: PatchName = Field(default_factory=lambda: None, min_length=1, max_length=100)
+    last_name: PatchName = Field(default_factory=lambda: None, min_length=1, max_length=100)
+
+    @field_validator("first_name", "last_name")
+    @classmethod
+    def nonnull_name(cls, value):
+        if value is None:
+            raise ValueError("Invalid name")
+        return value
+
+    @model_validator(mode="after")
+    def nonempty_patch(self):
+        if not self.model_fields_set:
+            raise ValueError("Empty patient update")
+        return self
 
 
 class PatientRead(BaseModel):

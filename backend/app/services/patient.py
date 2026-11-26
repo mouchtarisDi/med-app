@@ -5,7 +5,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from app.db.models import ClinicMembership, Patient
-from app.schemas.patient import ASCII_WHITESPACE, PatientCreate, PatientList, PatientRead, PatientSummary
+from app.schemas.patient import ASCII_WHITESPACE, PatientCreate, PatientList, PatientRead, PatientSummary, PatientUpdate
 
 
 class PatientError(Exception):
@@ -73,6 +73,35 @@ def get_patient(db: Session, membership: ClinicMembership, patient_id: int) -> P
     if patient is None:
         raise PatientError(404, "Patient not found or inaccessible")
     return PatientRead.model_validate(patient)
+
+
+def update_patient(
+    db: Session, membership: ClinicMembership, patient_id: int, data: PatientUpdate,
+) -> PatientRead:
+    try:
+        patient = db.execute(select(Patient).where(
+            Patient.id == patient_id,
+            Patient.clinic_id == membership.clinic_id,
+        )).scalar_one_or_none()
+        if patient is None:
+            raise PatientError(404, "Patient not found or inaccessible")
+        changes = {field: value for field, value in data.model_dump(exclude_unset=True).items()
+                   if getattr(patient, field) != value}
+        if not changes:
+            return PatientRead.model_validate(patient)
+        for field, value in changes.items():
+            setattr(patient, field, value)
+        db.flush()
+        db.refresh(patient)
+        result = PatientRead.model_validate(patient)
+        db.commit()
+    except DBAPIError as error:
+        db.rollback()
+        raise classify_write_error(error) from None
+    except Exception:
+        db.rollback()
+        raise
+    return result
 
 
 def list_patients(

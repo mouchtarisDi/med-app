@@ -1,4 +1,4 @@
-"""Staff create/detail routes with route-local error privacy."""
+"""Clinic-scoped staff Patient routes with route-local error privacy."""
 
 from typing import Annotated
 
@@ -12,8 +12,8 @@ from app.api.deps import require_permission
 from app.core.permissions import Permission
 from app.db.models import ClinicMembership
 from app.db.session import get_db
-from app.schemas.patient import PatientCreate, PatientList, PatientRead
-from app.services.patient import PatientError, create_patient, get_patient, list_patients
+from app.schemas.patient import PatientCreate, PatientList, PatientRead, PatientUpdate
+from app.services.patient import PatientError, create_patient, get_patient, list_patients, update_patient
 
 
 class PatientRoute(APIRoute):
@@ -61,6 +61,16 @@ def read_patient(
     db: Annotated[Session, Depends(get_db)],
 ) -> PatientRead:
     return get_patient(db, membership, patient_id)
+
+
+@router.patch("/{patient_id}", response_model=PatientRead)
+def patch_patient(
+    patient_id: Annotated[int, Path(gt=0, le=2147483647)],
+    data: PatientUpdate,
+    membership: Annotated[ClinicMembership, Depends(require_permission(Permission.PATIENTS_UPDATE_BASIC))],
+    db: Annotated[Session, Depends(get_db)],
+) -> PatientRead:
+    return update_patient(db, membership, patient_id, data)
 
 
 @router.get("", response_model=PatientList)

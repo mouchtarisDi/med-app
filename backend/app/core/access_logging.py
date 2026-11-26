@@ -1,14 +1,18 @@
-"""Narrow privacy protection for Uvicorn's patient-list access records."""
+"""Keep submitted request targets out of Uvicorn access logs."""
 
 import logging
 import re
 
 
-_PATIENT_LIST = re.compile(r"/clinics/0*[1-9][0-9]*/patients")
+_STATIC_PATHS = frozenset({
+    "/", "/health/db", "/auth/login", "/auth/register", "/auth/me",
+    "/docs", "/docs/oauth2-redirect", "/redoc", "/openapi.json",
+})
+_PATIENT_PATH = re.compile(r"/clinics/[0-9]+/patients(?P<detail>/[0-9]+)?")
 _ACCESS_MESSAGE = '%s - "%s %s HTTP/%s" %d'
 
 
-class PatientListAccessFilter(logging.Filter):
+class SafeAccessFilter(logging.Filter):
     def filter(self, record: logging.LogRecord) -> bool:
         # Pinned Uvicorn supplies five positional args. Do not format unknown
         # records to classify them: msg or args may themselves contain a URL.
@@ -26,8 +30,15 @@ class PatientListAccessFilter(logging.Filter):
             return False
 
         path = target.partition("?")[0]
-        if method == "GET" and _PATIENT_LIST.fullmatch(path):
+        patient_match = _PATIENT_PATH.fullmatch(path)
+        if patient_match:
+            target = "/clinics/{clinic_id}/patients"
+            if patient_match["detail"]:
+                target += "/{patient_id}"
+        elif path in _STATIC_PATHS:
             target = path
+        else:
+            target = "/[redacted]"
         # Canonicalize even a changed template: sensitive URL text must not
         # survive in msg while AccessFormatter independently reads the args.
         record.msg = _ACCESS_MESSAGE
@@ -44,5 +55,5 @@ class PatientListAccessFilter(logging.Filter):
 def configure_access_log_privacy() -> None:
     """Keep existing handlers/formatters and avoid duplicate filter installs."""
     logger = logging.getLogger("uvicorn.access")
-    if not any(isinstance(item, PatientListAccessFilter) for item in logger.filters):
-        logger.addFilter(PatientListAccessFilter())
+    if not any(isinstance(item, SafeAccessFilter) for item in logger.filters):
+        logger.addFilter(SafeAccessFilter())
