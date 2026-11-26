@@ -13,10 +13,10 @@ from sqlalchemy import delete, event, func, inspect, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.db.models import Appointment, Clinic, ClinicMembership, DoctorProfile, MembershipRole, MembershipRoleValue, Patient, User
+from app.db.models import Appointment, AppointmentEvent, Clinic, ClinicMembership, DoctorProfile, MembershipRole, MembershipRoleValue, Patient, User
 from app.schemas.appointment import AppointmentCreate
 from app.services.appointment import AppointmentError, create_appointment
-from test_appointment_api import START
+from test_appointment_api import START, freeze_booking_clock
 
 
 def test_appointment_migration_cycle(migrated_engine):
@@ -31,15 +31,16 @@ def test_appointment_migration_cycle(migrated_engine):
             assert not inspect(connection).has_table("appointments")
             assert not inspect(connection).has_table("doctor_profiles")
             assert connection.scalar(text("SELECT extname FROM pg_extension WHERE extname = 'btree_gist'"))
+        command.upgrade(config, "d81a9c2e47f0")
+        with migrated_engine.connect() as connection:
+            assert MigrationContext.configure(connection).get_current_revision() == "d81a9c2e47f0"
+            assert inspect(connection).has_table("doctor_profiles")
+            assert connection.scalar(text(
+                "SELECT contype FROM pg_constraint WHERE conrelid = 'appointments'::regclass "
+                "AND conname = 'ex_appointments_doctor_slot'"
+            )) == "x"
     finally:
         command.upgrade(config, "head")
-    with migrated_engine.connect() as connection:
-        assert MigrationContext.configure(connection).get_current_revision() == "d81a9c2e47f0"
-        assert inspect(connection).has_table("doctor_profiles")
-        assert connection.scalar(text(
-            "SELECT contype FROM pg_constraint WHERE conrelid = 'appointments'::regclass "
-            "AND conname = 'ex_appointments_doctor_slot'"
-        )) == "x"
 
 
 @pytest.fixture
@@ -60,6 +61,7 @@ def committed_schedule(migrated_engine):
 
     clinic_id, user_id, membership_id, _, _, _ = ids
     with migrated_engine.begin() as connection:
+        connection.execute(delete(AppointmentEvent).where(AppointmentEvent.clinic_id == clinic_id))
         connection.execute(delete(Appointment).where(Appointment.clinic_id == clinic_id))
         connection.execute(delete(DoctorProfile).where(DoctorProfile.clinic_id == clinic_id))
         connection.execute(delete(Patient).where(Patient.clinic_id == clinic_id))

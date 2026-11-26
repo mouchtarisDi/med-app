@@ -15,6 +15,11 @@ START = datetime(2027, 1, 5, 8, tzinfo=timezone.utc)
 FIELDS = {"id", "patient_id", "doctor_profile_id", "starts_at", "ends_at", "duration_minutes", "status"}
 
 
+@pytest.fixture(autouse=True)
+def freeze_booking_clock(monkeypatch):
+    monkeypatch.setattr("app.services.appointment.utc_now", lambda: START - timedelta(days=1))
+
+
 @pytest.fixture
 def client(db_session):
     def session():

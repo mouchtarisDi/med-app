@@ -1,6 +1,6 @@
 # Appointment Management contract
 
-**Status:** Approved authorization policy and implemented staff scheduling foundation. Lifecycle commands and history remain planned.
+**Status:** Implemented staff scheduling foundation, lifecycle commands and appointment history.
 
 **Sources:** [System specification](../system-specification.md#11-appointment-management), [Security requirements](../security/SECURITY-REQUIREMENTS.md), [Security architecture](../security/SECURITY-ARCHITECTURE.md), and the [Patient contract](PATIENT-CONTRACT.md).
 
@@ -10,7 +10,7 @@ OWNER retains the existing clinic-local grants, including medical_records.read a
 
 A responsible doctor must have an active staff account, current clinic membership, the current DOCTOR role in that clinic and an active DoctorProfile. OWNER alone cannot be assigned as a doctor. OWNER combined with DOCTOR can be assigned once all four conditions hold. The acting staff user and responsible doctor are independent identities.
 
-FR-APPT-007 lists possible statuses and does not require CONFIRMED, so CHECKED_IN can be used in this draft. FR-APPT-009 allows an explicitly authorized override workflow but does not require one. The implemented foundation provides no override.
+FR-APPT-007 lists possible statuses and does not require CONFIRMED, so the implemented lifecycle uses CHECKED_IN. FR-APPT-009 allows an explicitly authorized override workflow but does not require one. The implemented foundation provides no override.
 
 ## Doctor identity and tenant integrity
 
@@ -36,16 +36,27 @@ The first two endpoints use the same clinic context as Patients. A DOCTOR-only l
 
 ## Lifecycle
 
-Initial status is SCHEDULED. Proposed explicit commands and transitions:
+New bookings start SCHEDULED. The server accepts a start at or after its UTC clock reading after eligibility checks. Ordinary booking provides no historical import or backdating. Existing appointments remain intact.
 
-| From | To | Rule |
+| Command | Allowed state | Result and timing |
 |---|---|---|
-| SCHEDULED | CHECKED_IN | Patient has arrived, and server time is within the scheduled interval. |
-| CHECKED_IN | COMPLETED | An authorized staff actor records completion at or after check-in. |
-| SCHEDULED | NO_SHOW | There was no check-in, and server time is at or after the scheduled end. |
-| SCHEDULED | CANCELLED | Authorized staff cancels before the scheduled end. |
+| Reschedule | SCHEDULED | Remains SCHEDULED. A changed slot requires the current start to be in the future and the new start to be at or after the server clock. Revalidate assigned-doctor eligibility. Patient, clinic and doctor remain fixed. |
+| Check in | SCHEDULED | CHECKED_IN during the scheduled interval, including the start and excluding the end. |
+| Complete | CHECKED_IN | COMPLETED after check-in in transaction order. Completion may occur after the scheduled end and requires the acting staff user to be the current eligible assigned doctor. |
+| Cancel | SCHEDULED or CHECKED_IN | CANCELLED. Scheduled appointments may be cancelled before the end; checked-in appointments can be cancelled even after the end. |
+| Mark no-show | SCHEDULED | NO_SHOW at or after the scheduled end. |
 
-COMPLETED, CANCELLED and NO_SHOW are terminal in this draft. Reschedule is a dedicated command for SCHEDULED appointments before the current start. It changes the time and duration and retains the appointment ID. It records old and new timestamps, actor, event and event time in an append-only history entry in the same transaction. Cancellation retains the row and original slot, with a corresponding cancellation event. Dedicated actions perform state checks on a locked appointment row and append events atomically. Generic PATCH and hard deletion are excluded. Changing the assigned doctor and correcting terminal states require a separate policy.
+COMPLETED, CANCELLED and NO_SHOW are terminal. After authorization, repeating a status command whose target already equals the current status returns 200 with the current record and creates no event. Resubmitting the exact normalized slot on a SCHEDULED appointment is also a 200 no-op, subject to current eligibility. A command in a different disallowed state or time window returns a generic 409. An invalid or past proposed start returns 422. There are no idempotency keys; a repeated create is a new booking attempt and is subject to the overlap constraint.
+
+Completion requires the assigned eligible DOCTOR even for clinic-wide scheduling roles. Checking in, cancelling, rescheduling and marking no-show use the existing scheduler scope. Clinic-wide staff may still read all clinic appointments and their history. DOCTOR-only staff must have their eligible profile and assignment. Other clinic or inaccessible appointment IDs respond with the same 404. A clinic-wide scheduler without the required completion assignment receives 403.
+
+### Transaction order and history
+
+Lifecycle writes first lock the scoped Appointment with SELECT FOR UPDATE and reload its current values. They then acquire shared locks on the eligibility rows when required by the command. New booking starts with shared eligibility locks and inserts a new row. Neither operation acquires a clinic-wide mutex. State and time gates are evaluated after the needed row locks. PostgreSQL's exclusion constraint coordinates slot changes with bookings and other reschedules. Cancellation frees the slot at commit; a concurrent booking can wait on the cancellation and succeed if it commits. Deadlocks or unexpected database errors roll back and return a generic 500. No automatic retry is performed.
+
+AppointmentEvent stores the clinic, appointment, acting user, event type, previous and resulting statuses and slot timestamps, and event time. A scoped foreign key and restrictive actor reference preserve association and staff attribution after membership removal. Events are inserted in the same transaction as creation or lifecycle changes. Successful no-ops leave both timestamps and history untouched. Events are returned by ascending event ID for deterministic per-appointment ordering, with default limit 20, maximum 100 and offset at most 10000.
+
+The migration leaves existing appointments without synthetic creation events or invented actors. History reports has_creation_event separately from the event page. A false value means creation is unverified by this history, even if later verified events exist. History is append-only through the API and is not a tamper-proof audit log. It stores no raw requests, AMKA, clinical notes, or names.
 
 ## Time and overlap
 
@@ -64,24 +75,25 @@ Migration d81a9c2e47f0 requires btree_gist to be available and installed by an a
 - ck_appointments_duration checks finite timestamps and whole-minute elapsed bounds. ck_appointments_status limits stored statuses.
 - ix_appointments_clinic_start_id supports date-range sorting. ix_appointments_clinic_doctor_start and ix_appointments_clinic_patient_start support scoped filters and foreign-key checks.
 
-## First API slice
+## Booking and schedule API
 
 **POST /clinics/{clinic_id}/appointments** requires appointments.manage. Accept only patient_id and doctor_profile_id as positive bounded integers, starts_at as the timestamp above, and duration_minutes. Ownership and initial status are server-controlled. Validate clinic-local patient and eligible doctor references within the authorized scope. Return 201 after commit.
 
 **GET /clinics/{clinic_id}/appointments** requires appointments.read. Require from and to using the same timestamp format, with from < to and a maximum elapsed span of 31 days. A row matches if starts_at < to and ends_at > from, so an appointment spanning midnight appears in both relevant daily views. Include all matching statuses. Accept optional doctor_profile_id and patient_id filters, always intersected with the clinic scope. Clinic-wide filters can include historical doctors. Unknown or out-of-clinic filters give an empty list; a DOCTOR-only caller's explicit different-doctor filter gives 404. For doctor-only users, a patient filter intersects the caller's assignments without exposing whether an unassigned patient exists. Order by starts_at then id. Limit defaults to 20 and ranges from 1 to 100. Offset defaults to zero and ranges from 0 to 10000. Return items, limit and offset. Offset paging can shift between requests under writes.
 
-An appointment item contains id, patient_id, doctor_profile_id, starts_at, ends_at, duration_minutes and status. Exclude AMKA, contact data, clinical content, actor data and unrelated relationship fields. Use the existing staff 401, 403 and generic scoped 404 conventions, sanitized 422 for invalid input, generic 409 for overlap, and generic 500 for unexpected failures. No conflicting record, SQL details or submitted values appear in errors. Uvicorn uses fixed Appointment and DoctorProfile route templates and omits raw IDs, query strings and bodies. Proxy logging remains a separate deployment responsibility. Malformed targets continue to use the generic redaction fallback.
+An appointment item contains id, patient_id, doctor_profile_id, starts_at, ends_at, duration_minutes and status. Exclude AMKA, contact data, clinical content, actor data and unrelated relationship fields. Use the existing staff 401, 403 and generic scoped 404 conventions, sanitized 422 for invalid input, generic 409 for overlap, and generic 500 for unexpected failures. No conflicting record, SQL details or submitted values appear in errors. Uvicorn uses fixed Appointment, lifecycle, history and DoctorProfile route templates and omits raw IDs, query strings and bodies. Proxy logging remains a separate deployment responsibility. Malformed targets continue to use the generic redaction fallback.
 
-## Future endpoints and acceptance
+## Detail, commands and history API
 
-- GET /clinics/{clinic_id}/appointments/{appointment_id} for detail.
-- POST subresources reschedule, cancel, check-in, complete and mark-no-show under an appointment for explicit state changes.
-- GET /clinics/{clinic_id}/appointments/{appointment_id}/history for schedule and state changes.
-- GET /clinics/{clinic_id}/patients/{patient_id}/appointments for patient history subject to the same assignment scope.
+GET /clinics/{clinic_id}/appointments/{appointment_id} returns AppointmentRead. GET on its /history subresource returns has_creation_event, items, limit and offset. A history item includes event ID, acting user ID, type, previous and resulting statuses and slot timestamps, and event creation time. Reads require appointments.read and the same assignment scope as listing.
 
-FR-APPT-001 through FR-APPT-004 and FR-APPT-008 through FR-APPT-010 are covered by the first slice. FR-APPT-005 through FR-APPT-007 and FR-APPT-011 extend into the scheduled lifecycle and history milestone. Acceptance includes both independent concurrent overlap and non-overlap tests, two-clinic reference integrity, inactive or revoked doctor eligibility, assignment scope, rollback and recovery, UTC and range boundaries, API privacy and live log redaction, and the disposable migration cycle. See the verification record below for executed evidence. Portal, AI, billing, clinical records and frontend work remain outside this slice.
+POST on the /reschedule, /cancel, /check-in, /complete and /no-show subresources requires appointments.manage and the command-specific scope described above. Reschedule accepts only starts_at and duration_minutes. Status commands accept no fields. Successful commands return 200 and AppointmentRead. Invalid inputs or dates return sanitized 422 responses. Invalid transitions and named overlap conflicts return sanitized 409 responses. There is no generic PATCH, delete, or event mutation API.
 
-## Verification record
+Migration e53c74a618bd adds appointment_events and the composite unique appointment reference key. Named check constraints restrict event type, status pairs and slot snapshots. A partial unique index allows at most one creation event per appointment. The history index starts with clinic and appointment IDs and orders by event ID. The restrictive actor FK preserves identity and prevents deleting a user referenced by history. Downgrading removes event history and its reference key while retaining existing appointment rows.
+
+FR-APPT-001 through FR-APPT-011 are covered by the staff backend. A dedicated patient-history endpoint, general-purpose security audit, medical visits, Portal, AI, billing and frontend work remain outside this milestone. To obtain a given patient's schedule within a bounded interval, authorized staff can already use the patient filter on appointment listing.
+
+## Foundation verification record
 
 Base commit 9d68af40c010fd6dd8d4fffef18ea8c6ac64d9fa plus the uncommitted Appointment foundation. Full backend pytest run using docker-compose.test.yml, Python 3.11.16, pytest 8.4.2 and disposable PostgreSQL 15. The result was 484 passed, 2 warnings in 15.71s, with zero failures or skips. The warnings concern the existing Pydantic UserOut configuration and Starlette TestClient httpx integration.
 
@@ -90,3 +102,13 @@ The suite verified upgrade to d81a9c2e47f0, downgrade to c62f8b4e19a0, preservat
 Seven Appointment concurrency cases used separate PostgreSQL connections. pg_blocking_pids confirmed the overlapping writer waited, then failed with 23P01 and recovered after rollback. The adjacent writer committed while the first transaction remained open. Account deactivation, profile deactivation, role removal and membership removal each blocked an in-flight booking and caused rejection once revocation committed first. In reverse order, role removal waited on the booking and the committed appointment survived revocation.
 
 The suite used synthetic data and a read-only backend mount. The disposable database and network were removed after the run. The development database was never contacted.
+
+## Lifecycle closeout verification
+
+The foundation closeout rerun at the Patient baseline plus the reviewed foundation returned 484 passed, 2 warnings in 15.42s. The first lifecycle run returned 529 passed, 1 failed, 2 warnings in 18.78s. The negative test fixture violated both the slot and status checks. It was corrected to isolate the status check.
+
+The final full backend regression returned 530 passed, 2 warnings in 19.00s, with no failures or skips. It used Python 3.11.16, pytest 8.4.2, disposable PostgreSQL 15 and a read-only backend mount via docker-compose.test.yml. The warnings are the existing Pydantic UserOut configuration and Starlette TestClient httpx deprecations. Only synthetic data was used and the development database was never contacted.
+
+Four independent-connection lifecycle tests observed PostgreSQL blocking with pg_blocking_pids. Cancellation won over a waiting check-in, which returned 409 after observing the terminal state. Two appointments competing for the same replacement slot produced one reschedule and one 409. A booking waited for cancellation to commit and then acquired the released slot. Rescheduling waited for profile deactivation and returned 404 after revocation committed. Tests checked the persisted appointment and history after each race. The foundation's seven booking and eligibility concurrency cases also passed.
+
+The lifecycle migration cycle preserved a seeded legacy appointment with an empty history. Injected history failures left both appointment and history unchanged and the session usable. The transition matrix, assignment rules, HTTP validation and Uvicorn log redaction were exercised through the API.

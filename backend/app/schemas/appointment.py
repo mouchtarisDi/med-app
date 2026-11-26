@@ -4,7 +4,7 @@ from typing import Annotated
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_serializer
 
-from app.db.models import AppointmentStatus
+from app.db.models import AppointmentEventType, AppointmentStatus
 
 
 _TIMESTAMP = re.compile(
@@ -26,16 +26,27 @@ AppointmentTimestamp = Annotated[datetime, BeforeValidator(parse_timestamp)]
 PositiveID = Annotated[int, Field(strict=True, gt=0, le=2147483647)]
 
 
-class AppointmentCreate(BaseModel):
+class AppointmentSlot(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    patient_id: PositiveID
-    doctor_profile_id: PositiveID
     starts_at: AppointmentTimestamp
     duration_minutes: Annotated[int, Field(strict=True, ge=5, le=480)]
 
     def end_time(self) -> datetime:
         return self.starts_at + timedelta(minutes=self.duration_minutes)
+
+
+class AppointmentCreate(AppointmentSlot):
+    patient_id: PositiveID
+    doctor_profile_id: PositiveID
+
+
+class AppointmentReschedule(AppointmentSlot):
+    pass
+
+
+class AppointmentStatusCommand(BaseModel):
+    model_config = ConfigDict(extra="forbid")
 
 
 class AppointmentRead(BaseModel):
@@ -71,3 +82,26 @@ class DoctorProfileRead(BaseModel):
 class SchedulableDoctor(BaseModel):
     id: int
     full_name: str
+
+
+
+class AppointmentEventRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    actor_user_id: int
+    event_type: AppointmentEventType
+    previous_status: AppointmentStatus | None
+    resulting_status: AppointmentStatus
+    previous_starts_at: datetime | None
+    previous_ends_at: datetime | None
+    resulting_starts_at: datetime
+    resulting_ends_at: datetime
+    created_at: datetime
+
+
+class AppointmentHistory(BaseModel):
+    has_creation_event: bool
+    items: list[AppointmentEventRead]
+    limit: int
+    offset: int

@@ -1,7 +1,7 @@
 from datetime import timedelta
 from enum import Enum
 
-from sqlalchemy import CheckConstraint, Column, DateTime, ForeignKeyConstraint, Index, Integer, String, func, text
+from sqlalchemy import CheckConstraint, Column, DateTime, ForeignKeyConstraint, Index, Integer, String, UniqueConstraint, func, text
 from sqlalchemy.dialects.postgresql import ExcludeConstraint
 from sqlalchemy.orm import relationship
 
@@ -30,6 +30,7 @@ class Appointment(Base):
     updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
 
     __table_args__ = (
+        UniqueConstraint("clinic_id", "id", name="uq_appointments_clinic_id"),
         ForeignKeyConstraint(
             ("clinic_id", "patient_id"), ("patients.clinic_id", "patients.id"),
             name="fk_appointments_clinic_patient", ondelete="RESTRICT",

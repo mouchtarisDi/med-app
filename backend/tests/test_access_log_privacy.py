@@ -116,6 +116,11 @@ def test_actual_patient_list_access_log(live_server, query, original):
     ("PUT", "/clinics/279/doctor-profiles/123", "/clinics/{clinic_id}/doctor-profiles/{user_id}"),
     ("GET", "/clinics/279/doctor-profiles", "/clinics/{clinic_id}/doctor-profiles"),
     ("POST", "/clinics/synthetic-id/appointments", "/[redacted]"),
+    ("GET", "/clinics/279/appointments/53", "/clinics/{clinic_id}/appointments/{appointment_id}"),
+    ("GET", "/clinics/279/appointments/53/history", "/clinics/{clinic_id}/appointments/{appointment_id}/history"),
+    ("POST", "/clinics/279/appointments/53/reschedule", "/clinics/{clinic_id}/appointments/{appointment_id}/reschedule"),
+    ("POST", "/clinics/279/appointments/53/no-show", "/clinics/{clinic_id}/appointments/{appointment_id}/no-show"),
+    ("POST", "/clinics/279/appointments/53/synthetic-action", "/[redacted]"),
 ])
 def test_actual_access_logs_use_safe_targets(live_server, method, path, logged):
     client, output, _ = live_server

@@ -8,13 +8,15 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import require_permission
 from app.core.permissions import Permission
-from app.db.models import ClinicMembership
+from app.db.models import AppointmentStatus, ClinicMembership
 from app.db.session import get_db
 from app.schemas.appointment import (
-    AppointmentCreate, AppointmentList, AppointmentRead, AppointmentTimestamp, DoctorProfileRead, SchedulableDoctor,
+    AppointmentCreate, AppointmentHistory, AppointmentList, AppointmentRead, AppointmentReschedule,
+    AppointmentStatusCommand, AppointmentTimestamp, DoctorProfileRead, SchedulableDoctor,
 )
 from app.services.appointment import (
     AppointmentError, activate_doctor_profile, create_appointment, list_appointments, list_schedulable_doctors,
+    read_appointment, read_appointment_history, reschedule_appointment, transition_appointment,
 )
 
 
@@ -74,3 +76,60 @@ def provision_doctor_profile(
 @router.get("/doctor-profiles", response_model=list[SchedulableDoctor])
 def discover_doctor_profiles(membership: ReadContext, db: Database):
     return list_schedulable_doctors(db, membership)
+
+
+
+AppointmentID = Annotated[int, Path(gt=0, le=2147483647)]
+
+
+@router.get("/appointments/{appointment_id}", response_model=AppointmentRead)
+def get_appointment(appointment_id: AppointmentID, membership: ReadContext, db: Database):
+    return read_appointment(db, membership, appointment_id)
+
+
+@router.get("/appointments/{appointment_id}/history", response_model=AppointmentHistory)
+def get_appointment_history(
+    appointment_id: AppointmentID, membership: ReadContext, db: Database,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    offset: Annotated[int, Query(ge=0, le=10000)] = 0,
+):
+    return read_appointment_history(db, membership, appointment_id, limit, offset)
+
+
+@router.post("/appointments/{appointment_id}/reschedule", response_model=AppointmentRead)
+def post_reschedule(
+    appointment_id: AppointmentID, data: AppointmentReschedule, membership: WriteContext, db: Database,
+):
+    return reschedule_appointment(db, membership, appointment_id, data)
+
+
+@router.post("/appointments/{appointment_id}/cancel", response_model=AppointmentRead)
+def post_cancel(
+    appointment_id: AppointmentID, membership: WriteContext, db: Database,
+    command: AppointmentStatusCommand | None = None,
+):
+    return transition_appointment(db, membership, appointment_id, AppointmentStatus.CANCELLED)
+
+
+@router.post("/appointments/{appointment_id}/check-in", response_model=AppointmentRead)
+def post_check_in(
+    appointment_id: AppointmentID, membership: WriteContext, db: Database,
+    command: AppointmentStatusCommand | None = None,
+):
+    return transition_appointment(db, membership, appointment_id, AppointmentStatus.CHECKED_IN)
+
+
+@router.post("/appointments/{appointment_id}/complete", response_model=AppointmentRead)
+def post_complete(
+    appointment_id: AppointmentID, membership: WriteContext, db: Database,
+    command: AppointmentStatusCommand | None = None,
+):
+    return transition_appointment(db, membership, appointment_id, AppointmentStatus.COMPLETED)
+
+
+@router.post("/appointments/{appointment_id}/no-show", response_model=AppointmentRead)
+def post_no_show(
+    appointment_id: AppointmentID, membership: WriteContext, db: Database,
+    command: AppointmentStatusCommand | None = None,
+):
+    return transition_appointment(db, membership, appointment_id, AppointmentStatus.NO_SHOW)
