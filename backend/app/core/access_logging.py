@@ -13,6 +13,10 @@ _SCHEDULING_PATH = re.compile(
     r"/clinics/[0-9]+/(?P<route>appointments|doctor-profiles)"
     r"(?:/(?P<id>[0-9]+)(?:/(?P<action>reschedule|cancel|check-in|complete|no-show|history))?)?"
 )
+_CLINICAL_PATH = re.compile(
+    r"/clinics/[0-9]+/patients/[0-9]+/(?P<route>medical-record|visits(?:/(?P<id>[0-9]+)"
+    r"(?:/(?P<action>finalize|history))?)?)"
+)
 _ACCESS_MESSAGE = '%s - "%s %s HTTP/%s" %d'
 
 
@@ -36,6 +40,7 @@ class SafeAccessFilter(logging.Filter):
         path = target.partition("?")[0]
         patient_match = _PATIENT_PATH.fullmatch(path)
         scheduling_match = _SCHEDULING_PATH.fullmatch(path)
+        clinical_match = _CLINICAL_PATH.fullmatch(path)
         if patient_match:
             target = "/clinics/{clinic_id}/patients"
             if patient_match["detail"]:
@@ -47,6 +52,13 @@ class SafeAccessFilter(logging.Filter):
                 target += "/{appointment_id}" if route == "appointments" else "/{user_id}"
             if action:
                 target = target + "/" + action if route == "appointments" else "/[redacted]"
+        elif clinical_match:
+            route, _, _ = clinical_match["route"].partition("/")
+            target = "/clinics/{clinic_id}/patients/{patient_id}/" + route
+            if clinical_match["id"]:
+                target += "/{visit_id}"
+            if clinical_match["action"]:
+                target += "/" + clinical_match["action"]
         elif path in _STATIC_PATHS:
             target = path
         else:

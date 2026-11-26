@@ -31,6 +31,7 @@ class Appointment(Base):
 
     __table_args__ = (
         UniqueConstraint("clinic_id", "id", name="uq_appointments_clinic_id"),
+        UniqueConstraint("clinic_id", "patient_id", "doctor_profile_id", "id", name="uq_appointments_visit_identity"),
         ForeignKeyConstraint(
             ("clinic_id", "patient_id"), ("patients.clinic_id", "patients.id"),
             name="fk_appointments_clinic_patient", ondelete="RESTRICT",

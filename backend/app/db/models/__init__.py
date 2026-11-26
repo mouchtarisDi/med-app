@@ -7,3 +7,4 @@ from app.db.models.patient import Patient
 from app.db.models.doctor_profile import DoctorProfile
 from app.db.models.appointment import Appointment, AppointmentStatus
 from app.db.models.appointment_event import AppointmentEvent, AppointmentEventType
+from app.db.models.medical_visit import MedicalVisit, MedicalVisitEvent, VisitEventType, VisitStatus

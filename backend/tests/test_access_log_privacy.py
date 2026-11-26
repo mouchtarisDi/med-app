@@ -121,6 +121,12 @@ def test_actual_patient_list_access_log(live_server, query, original):
     ("POST", "/clinics/279/appointments/53/reschedule", "/clinics/{clinic_id}/appointments/{appointment_id}/reschedule"),
     ("POST", "/clinics/279/appointments/53/no-show", "/clinics/{clinic_id}/appointments/{appointment_id}/no-show"),
     ("POST", "/clinics/279/appointments/53/synthetic-action", "/[redacted]"),
+    ("GET", "/clinics/279/patients/83/medical-record", "/clinics/{clinic_id}/patients/{patient_id}/medical-record"),
+    ("POST", "/clinics/279/patients/83/visits", "/clinics/{clinic_id}/patients/{patient_id}/visits"),
+    ("PATCH", "/clinics/279/patients/83/visits/10", "/clinics/{clinic_id}/patients/{patient_id}/visits/{visit_id}"),
+    ("GET", "/clinics/279/patients/83/visits/10/history", "/clinics/{clinic_id}/patients/{patient_id}/visits/{visit_id}/history"),
+    ("POST", "/clinics/279/patients/83/visits/10/finalize", "/clinics/{clinic_id}/patients/{patient_id}/visits/{visit_id}/finalize"),
+    ("GET", "/clinics/279/patients/83/visits/synthetic-detail", "/[redacted]"),
 ])
 def test_actual_access_logs_use_safe_targets(live_server, method, path, logged):
     client, output, _ = live_server
@@ -242,4 +248,18 @@ def test_appointment_access_log_omits_body_and_validation_input(live_server):
     assert response.status_code == 422
     assert response.json() == {"detail": "Invalid scheduling request"}
     assert output.getvalue().count('"POST /clinics/{clinic_id}/appointments HTTP/1.1" 422') == 1
+    assert "synthetic" not in output.getvalue()
+
+
+
+def test_clinical_access_log_omits_body_and_validation_input(live_server):
+    client, output, _ = live_server
+    response = client.post(
+        "/clinics/279/patients/83/visits?value=synthetic-query",
+        content='{"diagnosis":"synthetic-body",',
+        headers={"content-type": "application/json"},
+    )
+    assert response.status_code == 422
+    assert response.json() == {"detail": "Invalid clinical request"}
+    assert '"POST /clinics/{clinic_id}/patients/{patient_id}/visits HTTP/1.1" 422' in output.getvalue()
     assert "synthetic" not in output.getvalue()
