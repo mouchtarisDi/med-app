@@ -22,6 +22,7 @@ class Patient(Base):
     __tablename__ = "patients"
     __table_args__ = (
         UniqueConstraint("clinic_id", "amka", name="uq_patients_clinic_id_amka"),
+        UniqueConstraint("clinic_id", "id", name="uq_patients_clinic_id"),
         CheckConstraint(
             "amka IS NULL OR (char_length(amka) = 11 AND amka !~ '[^0-9]')",
             name="ck_patients_amka_ascii_digits",

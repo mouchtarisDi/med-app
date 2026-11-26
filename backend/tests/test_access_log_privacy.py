@@ -111,6 +111,11 @@ def test_actual_patient_list_access_log(live_server, query, original):
     ("GET", "/clinics/279/patients/", "/[redacted]"),
     ("GET", "/clinics/279/p%61tients/synthetic%40example.test", "/[redacted]"),
     ("GET", "/synthetic-misspelling", "/[redacted]"),
+    ("GET", "/clinics/279/appointments", "/clinics/{clinic_id}/appointments"),
+    ("POST", "/clinics/279/appointments", "/clinics/{clinic_id}/appointments"),
+    ("PUT", "/clinics/279/doctor-profiles/123", "/clinics/{clinic_id}/doctor-profiles/{user_id}"),
+    ("GET", "/clinics/279/doctor-profiles", "/clinics/{clinic_id}/doctor-profiles"),
+    ("POST", "/clinics/synthetic-id/appointments", "/[redacted]"),
 ])
 def test_actual_access_logs_use_safe_targets(live_server, method, path, logged):
     client, output, _ = live_server
@@ -219,3 +224,17 @@ def test_unrecognized_patch_record_is_not_emitted():
     record = logging.LogRecord("uvicorn.access", logging.INFO, "", 0,
                                "PATCH /clinics/42/patients/7?q=synthetic-unknown", (), None)
     assert render_access_record(record) == ""
+
+
+
+def test_appointment_access_log_omits_body_and_validation_input(live_server):
+    client, output, _ = live_server
+    response = client.post(
+        "/clinics/279/appointments?value=synthetic-query",
+        content='{"private":"synthetic-body",',
+        headers={"content-type": "application/json"},
+    )
+    assert response.status_code == 422
+    assert response.json() == {"detail": "Invalid scheduling request"}
+    assert output.getvalue().count('"POST /clinics/{clinic_id}/appointments HTTP/1.1" 422') == 1
+    assert "synthetic" not in output.getvalue()

@@ -9,6 +9,7 @@ _STATIC_PATHS = frozenset({
     "/docs", "/docs/oauth2-redirect", "/redoc", "/openapi.json",
 })
 _PATIENT_PATH = re.compile(r"/clinics/[0-9]+/patients(?P<detail>/[0-9]+)?")
+_SCHEDULING_PATH = re.compile(r"/clinics/[0-9]+/(?P<route>appointments|doctor-profiles(?:/[0-9]+)?)")
 _ACCESS_MESSAGE = '%s - "%s %s HTTP/%s" %d'
 
 
@@ -31,10 +32,16 @@ class SafeAccessFilter(logging.Filter):
 
         path = target.partition("?")[0]
         patient_match = _PATIENT_PATH.fullmatch(path)
+        scheduling_match = _SCHEDULING_PATH.fullmatch(path)
         if patient_match:
             target = "/clinics/{clinic_id}/patients"
             if patient_match["detail"]:
                 target += "/{patient_id}"
+        elif scheduling_match:
+            route, _, user_id = scheduling_match["route"].partition("/")
+            target = "/clinics/{clinic_id}/" + route
+            if user_id:
+                target += "/{user_id}"
         elif path in _STATIC_PATHS:
             target = path
         else:

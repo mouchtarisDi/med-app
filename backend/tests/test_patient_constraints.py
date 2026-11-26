@@ -215,9 +215,10 @@ def test_patient_schema(db_session):
     assert fk["referred_columns"] == ["id"]
     assert fk["options"]["ondelete"] == "RESTRICT"
     uniques = schema.get_unique_constraints("patients")
-    assert [(u["name"], u["column_names"]) for u in uniques] == [
-        ("uq_patients_clinic_id_amka", ["clinic_id", "amka"])
-    ]
+    assert {u["name"]: u["column_names"] for u in uniques} == {
+        "uq_patients_clinic_id_amka": ["clinic_id", "amka"],
+        "uq_patients_clinic_id": ["clinic_id", "id"],
+    }
     assert {c["name"] for c in schema.get_check_constraints("patients")} == {
         "ck_patients_amka_ascii_digits", "ck_patients_first_name_nonblank",
         "ck_patients_first_name_trimmed", "ck_patients_last_name_nonblank",
@@ -245,13 +246,13 @@ def test_patient_migration_downgrade_and_reupgrade(migrated_engine):
             assert MigrationContext.configure(connection).get_current_revision() == "a807f733a8e3"
             assert not inspect(connection).has_table("patients")
             assert inspect(connection).has_table("clinic_memberships")
-    finally:
         command.upgrade(config, "c62f8b4e19a0")
-
-    with migrated_engine.connect() as connection:
-        assert MigrationContext.configure(connection).get_current_revision() == "c62f8b4e19a0"
-        constraints = inspect(connection).get_unique_constraints("patients")
-        assert any(c["name"] == "uq_patients_clinic_id_amka" for c in constraints)
+        with migrated_engine.connect() as connection:
+            assert MigrationContext.configure(connection).get_current_revision() == "c62f8b4e19a0"
+            constraints = inspect(connection).get_unique_constraints("patients")
+            assert any(c["name"] == "uq_patients_clinic_id_amka" for c in constraints)
+    finally:
+        command.upgrade(config, "head")
 
 
 def test_concurrent_amka_writes_conflict_between_independent_transactions(migrated_engine):

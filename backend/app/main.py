@@ -2,6 +2,7 @@ from fastapi import FastAPI, Depends
 from sqlalchemy.orm import Session
 from sqlalchemy import text
 from app.db.session import get_db
+from app.api.appointments import router as appointments_router
 from app.api.auth import router as auth_router
 from app.api.patients import router as patients_router
 from app.core.access_logging import configure_access_log_privacy
@@ -13,6 +14,7 @@ app = FastAPI(title="Medical Practice Management API")
 # Include routing module for authentication endpoints
 app.include_router(auth_router)
 app.include_router(patients_router)
+app.include_router(appointments_router)
 
 @app.get("/")
 def read_root():
