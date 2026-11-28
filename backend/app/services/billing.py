@@ -249,6 +249,11 @@ def billing_summary(
     start, end = report_boundaries(from_date, to_date)
     if patient is not None:
         require_patient(db, clinic, patient)
+    statement, _ = billing_report_query(clinic, start, end, patient)
+    return build_billing_summary(db.execute(statement).mappings().all(), from_date, to_date)
+
+
+def billing_report_query(clinic: int, start: datetime, end: datetime, patient: int | None = None):
     charge_scope = select(Charge.id, Charge.amount, Charge.charged_at, Charge.cancelled_at).where(
         Charge.clinic_id == clinic,
     )
@@ -281,7 +286,10 @@ def billing_summary(
             payments.c.reversed_at >= start, payments.c.reversed_at < end,
         ), ZERO).label("reversed"),
     ).group_by(payments.c.payment_method).subquery()
-    rows = db.execute(select(totals, methods).select_from(totals.outerjoin(methods, true()))).mappings().all()
+    return select(totals, methods).select_from(totals.outerjoin(methods, true())), payments
+
+
+def build_billing_summary(rows, from_date: date, to_date: date) -> BillingSummary:
     by_method = {method: Collections(gross_payments=ZERO, reversals=ZERO, net_collections=ZERO)
                  for method in PaymentMethod}
     for row in rows:

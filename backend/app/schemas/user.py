@@ -3,6 +3,9 @@
 
 from pydantic import BaseModel, EmailStr
 
+from app.core.permissions import Permission
+from app.db.models import MembershipRoleValue
+
 # Shared properties across all user schemas
 class UserBase(BaseModel):
     email: EmailStr
@@ -18,3 +21,9 @@ class UserOut(UserBase):
 
     class Config:
         from_attributes = True
+
+class StaffClinic(BaseModel):
+    id: int
+    name: str
+    roles: list[MembershipRoleValue]
+    permissions: list[Permission]

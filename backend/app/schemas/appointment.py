@@ -3,6 +3,7 @@ import re
 from typing import Annotated
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_serializer
+from pydantic.json_schema import WithJsonSchema
 
 from app.db.models import AppointmentEventType, AppointmentStatus
 
@@ -22,7 +23,13 @@ def parse_timestamp(value: object) -> datetime:
         raise ValueError("Invalid timestamp") from None
 
 
-AppointmentTimestamp = Annotated[datetime, BeforeValidator(parse_timestamp)]
+AppointmentTimestamp = Annotated[
+    datetime, BeforeValidator(parse_timestamp),
+    WithJsonSchema({
+        "type": "string", "format": "date-time", "pattern": f"^(?:{_TIMESTAMP.pattern})$",
+        "description": "Offset-aware timestamp. Use Z or an explicit UTC offset other than -00:00.",
+    }, mode="validation"),
+]
 PositiveID = Annotated[int, Field(strict=True, gt=0, le=2147483647)]
 
 

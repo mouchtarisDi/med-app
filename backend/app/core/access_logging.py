@@ -6,8 +6,9 @@ import re
 
 _STATIC_PATHS = frozenset({
     "/", "/health/db", "/auth/login", "/auth/register", "/auth/me",
-    "/docs", "/docs/oauth2-redirect", "/redoc", "/openapi.json",
+    "/docs", "/docs/oauth2-redirect", "/redoc", "/openapi.json", "/auth/clinics",
 })
+_DASHBOARD_PATH = re.compile(r"/clinics/[0-9]+/dashboard")
 _PATIENT_PATH = re.compile(r"/clinics/[0-9]+/patients(?P<detail>/[0-9]+)?")
 _SCHEDULING_PATH = re.compile(
     r"/clinics/[0-9]+/(?P<route>appointments|doctor-profiles)"
@@ -71,6 +72,8 @@ class SafeAccessFilter(logging.Filter):
                 target += "/{visit_id}"
             if clinical_match["action"]:
                 target += "/" + clinical_match["action"]
+        elif _DASHBOARD_PATH.fullmatch(path):
+            target = "/clinics/{clinic_id}/dashboard"
         elif path in _STATIC_PATHS:
             target = path
         else:

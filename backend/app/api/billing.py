@@ -11,6 +11,7 @@ from app.api.deps import require_permission
 from app.core.permissions import Permission
 from app.db.models import ClinicMembership, MembershipRoleValue
 from app.db.session import get_db
+from app.schemas.errors import ErrorRead
 from app.schemas.billing import BillingPage, BillingSummary, ChargeCreate, ChargeRead, PaymentCreate, PaymentRead, ReversalRead
 from app.services.billing import (
     BillingError, billing_summary, cancel_charge, create_charge, get_charge, list_charges,
@@ -40,7 +41,8 @@ class BillingRoute(APIRoute):
         return handler
 
 
-router = APIRouter(prefix="/clinics/{clinic_id}", tags=["Billing"], route_class=BillingRoute)
+router = APIRouter(prefix="/clinics/{clinic_id}", tags=["Billing"], route_class=BillingRoute,
+                   responses={422: {"model": ErrorRead}})
 ReadContext = Annotated[ClinicMembership, Depends(require_permission(Permission.PAYMENTS_READ))]
 WriteContext = Annotated[ClinicMembership, Depends(require_permission(Permission.PAYMENTS_MANAGE))]
 CancelContext = Annotated[ClinicMembership, Depends(require_permission(Permission.CHARGES_CANCEL))]

@@ -5,6 +5,7 @@ from app.db.session import get_db
 from app.api.appointments import router as appointments_router
 from app.api.billing import router as billing_router
 from app.api.auth import router as auth_router
+from app.api.dashboard import router as dashboard_router
 from app.api.medical_visits import router as medical_visits_router
 from app.api.patients import router as patients_router
 from app.core.access_logging import configure_access_log_privacy
@@ -19,6 +20,7 @@ app.include_router(patients_router)
 app.include_router(appointments_router)
 app.include_router(medical_visits_router)
 app.include_router(billing_router)
+app.include_router(dashboard_router)
 
 @app.get("/")
 def read_root():

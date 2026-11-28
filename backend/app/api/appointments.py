@@ -10,6 +10,7 @@ from app.api.deps import require_permission
 from app.core.permissions import Permission
 from app.db.models import AppointmentStatus, ClinicMembership
 from app.db.session import get_db
+from app.schemas.errors import ErrorRead
 from app.schemas.appointment import (
     AppointmentCreate, AppointmentHistory, AppointmentList, AppointmentRead, AppointmentReschedule,
     AppointmentStatusCommand, AppointmentTimestamp, DoctorProfileRead, SchedulableDoctor,
@@ -39,7 +40,8 @@ class SchedulingRoute(APIRoute):
         return handler
 
 
-router = APIRouter(prefix="/clinics/{clinic_id}", tags=["Scheduling"], route_class=SchedulingRoute)
+router = APIRouter(prefix="/clinics/{clinic_id}", tags=["Scheduling"], route_class=SchedulingRoute,
+                   responses={422: {"model": ErrorRead}})
 ReadContext = Annotated[ClinicMembership, Depends(require_permission(Permission.APPOINTMENTS_READ))]
 WriteContext = Annotated[ClinicMembership, Depends(require_permission(Permission.APPOINTMENTS_MANAGE))]
 ProfileAdmin = Annotated[ClinicMembership, Depends(require_permission(Permission.CLINIC_MANAGE_MEMBERS))]

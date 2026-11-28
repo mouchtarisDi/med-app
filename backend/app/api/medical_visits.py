@@ -10,6 +10,7 @@ from app.api.deps import require_permission
 from app.core.permissions import Permission
 from app.db.models import ClinicMembership
 from app.db.session import get_db
+from app.schemas.errors import ErrorRead
 from app.schemas.medical_visit import (
     MedicalRecordRead, VisitCreate, VisitEventPage, VisitPage, VisitRead, VisitUpdate, VisitVersion,
 )
@@ -40,7 +41,8 @@ class ClinicalRoute(APIRoute):
         return handler
 
 
-router = APIRouter(prefix="/clinics/{clinic_id}/patients/{patient_id}", tags=["Clinical"], route_class=ClinicalRoute)
+router = APIRouter(prefix="/clinics/{clinic_id}/patients/{patient_id}", tags=["Clinical"], route_class=ClinicalRoute,
+                   responses={422: {"model": ErrorRead}})
 ReadContext = Annotated[ClinicMembership, Depends(require_permission(Permission.MEDICAL_RECORDS_READ))]
 WriteContext = Annotated[ClinicMembership, Depends(require_permission(Permission.MEDICAL_RECORDS_WRITE))]
 Database = Annotated[Session, Depends(get_db)]

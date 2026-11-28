@@ -1,6 +1,8 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
+const backendTarget = process.env.AUTH_PROXY_TARGET || 'http://localhost:8000';
+
 export default defineConfig({
   plugins: [react()],
   server: {
@@ -8,8 +10,12 @@ export default defineConfig({
     port: 3000,
     strictPort: true,
     proxy: {
+      '/clinics': {
+        target: backendTarget,
+        changeOrigin: true,
+      },
       '/auth': {
-        target: process.env.AUTH_PROXY_TARGET || 'http://localhost:8000',
+        target: backendTarget,
         changeOrigin: true,
       },
     },

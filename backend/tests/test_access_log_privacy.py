@@ -134,6 +134,9 @@ def test_actual_patient_list_access_log(live_server, query, original):
     ("POST", "/clinics/279/charges/83/cancel", "/clinics/{clinic_id}/charges/{charge_id}/cancel"),
     ("POST", "/clinics/279/payments/83/reverse", "/clinics/{clinic_id}/payments/{payment_id}/reverse"),
     ("GET", "/clinics/279/billing/summary", "/clinics/{clinic_id}/billing/summary"),
+    ("GET", "/clinics/279/dashboard", "/clinics/{clinic_id}/dashboard"),
+    ("GET", "/clinics/synthetic/dashboard", "/[redacted]"),
+    ("GET", "/auth/clinics", "/auth/clinics"),
     ("POST", "/clinics/279/charges/synthetic-id/payments", "/[redacted]"),
 ])
 def test_actual_access_logs_use_safe_targets(live_server, method, path, logged):

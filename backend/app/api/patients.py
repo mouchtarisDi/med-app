@@ -12,6 +12,7 @@ from app.api.deps import require_permission
 from app.core.permissions import Permission
 from app.db.models import ClinicMembership
 from app.db.session import get_db
+from app.schemas.errors import PatientValidationErrorRead
 from app.schemas.patient import PatientCreate, PatientList, PatientRead, PatientUpdate
 from app.services.patient import PatientError, create_patient, get_patient, list_patients, update_patient
 
@@ -42,7 +43,8 @@ class PatientRoute(APIRoute):
         return handler
 
 
-router = APIRouter(prefix="/clinics/{clinic_id}/patients", tags=["Patients"], route_class=PatientRoute)
+router = APIRouter(prefix="/clinics/{clinic_id}/patients", tags=["Patients"], route_class=PatientRoute,
+                   responses={422: {"model": PatientValidationErrorRead}})
 
 
 @router.post("", response_model=PatientRead, status_code=201)

@@ -1,0 +1,46 @@
+# Start only the explicitly selected isolated demo project.
+services:
+  db-demo:
+    image: postgres:15-alpine
+    command: ["postgres", "-c", "med_app.demo=dashboard-demo"]
+    environment:
+      POSTGRES_USER: med_demo
+      POSTGRES_DB: med_demo
+      POSTGRES_PASSWORD: ${DEMO_POSTGRES_PASSWORD:?Set DEMO_POSTGRES_PASSWORD}
+    tmpfs:
+      - /var/lib/postgresql/data
+    networks: [demo-only]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U med_demo -d med_demo"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  seed-demo:
+    profiles: [tools]
+    build: ./backend
+    command: ["python", "-m", "scripts.seed_demo"]
+    environment:
+      DEMO_DATABASE_URL: ${DEMO_DATABASE_URL:?Set DEMO_DATABASE_URL}
+      DEMO_STAFF_PASSWORD: ${DEMO_STAFF_PASSWORD:?Set DEMO_STAFF_PASSWORD}
+      SECRET_KEY: ${DEMO_SECRET_KEY:?Set DEMO_SECRET_KEY}
+    networks: [demo-only]
+    depends_on:
+      db-demo:
+        condition: service_healthy
+
+  api-demo:
+    profiles: [api]
+    build: ./backend
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      DATABASE_URL: postgresql+psycopg2://med_demo:${DEMO_POSTGRES_PASSWORD:?Set DEMO_POSTGRES_PASSWORD}@db-demo:5432/med_demo
+      SECRET_KEY: ${DEMO_SECRET_KEY:?Set DEMO_SECRET_KEY}
+    ports: ["127.0.0.1:18000:8000"]
+    networks: [demo-only]
+    depends_on:
+      db-demo:
+        condition: service_healthy
+
+networks:
+  demo-only:

@@ -2,17 +2,44 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from fastapi.routing import APIRoute
 from fastapi.security import OAuth2PasswordRequestForm
-from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy.orm import Session, joinedload, selectinload
 from app.api.deps import get_current_user
 from app.db.session import get_db
-from app.db.models.user import User
-from app.schemas.user import UserCreate, UserOut
+from app.core.permissions import get_permissions_for_roles
+from app.db.models import ClinicMembership, User
+from app.schemas.errors import ErrorRead
+from app.schemas.user import StaffClinic, UserCreate, UserOut
 from app.schemas.token import Token
 from app.core.security import get_password_hash, verify_password, create_access_token
 
-router = APIRouter(prefix="/auth", tags=["Authentication"])
+class AuthenticationRoute(APIRoute):
+    def get_route_handler(self):
+        original = super().get_route_handler()
+
+        async def handler(request: Request):
+            try:
+                response = await original(request)
+            except RequestValidationError:
+                response = JSONResponse(status_code=422, content={"detail": "Invalid authentication request"})
+            except HTTPException as error:
+                response = JSONResponse(status_code=error.status_code, content={"detail": error.detail},
+                                        headers=error.headers)
+            except Exception:
+                response = JSONResponse(status_code=500, content={"detail": "Authentication operation failed"})
+            response.headers["Cache-Control"] = "no-store"
+            return response
+
+        return handler
+
+
+router = APIRouter(prefix="/auth", tags=["Authentication"], route_class=AuthenticationRoute,
+                   responses={422: {"model": ErrorRead}})
 
 @router.post("/register", response_model=UserOut, status_code=status.HTTP_201_CREATED)
 def register_user(user_in: UserCreate, db: Session = Depends(get_db)):
@@ -59,3 +86,23 @@ def read_current_user(
     current_user: Annotated[User, Depends(get_current_user)],
 ) -> User:
     return current_user
+
+
+@router.get("/clinics", response_model=list[StaffClinic])
+def list_my_clinics(
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+):
+    memberships = db.scalars(
+        select(ClinicMembership).where(ClinicMembership.user_id == current_user.id)
+        .options(joinedload(ClinicMembership.clinic), selectinload(ClinicMembership.roles))
+        .order_by(ClinicMembership.clinic_id)
+    )
+    clinics = []
+    for membership in memberships:
+        roles = sorted(role.role for role in membership.roles)
+        clinics.append(StaffClinic(
+            id=membership.clinic_id, name=membership.clinic.name, roles=roles,
+            permissions=sorted(get_permissions_for_roles(roles)),
+        ))
+    return clinics
