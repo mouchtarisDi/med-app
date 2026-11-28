@@ -20,7 +20,7 @@ EXPECTED = {
         "patients.read", "patients.create", "patients.update_basic", "patients.delete",
         "medical_records.read", "medical_records.write", "appointments.read",
         "appointments.manage", "payments.read", "payments.manage",
-        "clinic.manage_members", "clinic.settings",
+        "clinic.manage_members", "clinic.settings", "charges.cancel", "payments.reverse",
     },
     "doctor": {
         "patients.read", "patients.create", "patients.update_basic",

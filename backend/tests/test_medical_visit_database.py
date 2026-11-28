@@ -42,7 +42,7 @@ def test_migration_cycle_and_model_parity(migrated_engine):
         command.upgrade(config, "head")
     with migrated_engine.connect() as connection:
         schema = inspect(connection)
-        assert MigrationContext.configure(connection).get_current_revision() == "b437d8a9f021"
+        assert MigrationContext.configure(connection).get_current_revision() == "62f28c4a9d10"
         for model in (MedicalVisit, MedicalVisitEvent):
             table = model.__table__
             columns = schema.get_columns(table.name)

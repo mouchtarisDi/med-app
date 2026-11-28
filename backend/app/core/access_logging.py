@@ -17,6 +17,18 @@ _CLINICAL_PATH = re.compile(
     r"/clinics/[0-9]+/patients/[0-9]+/(?P<route>medical-record|visits(?:/(?P<id>[0-9]+)"
     r"(?:/(?P<action>finalize|history))?)?)"
 )
+_BILLING_TEMPLATES = tuple(
+    (re.compile(re.sub(r"{[a-z_]+}", "[0-9]+", template)), template)
+    for template in (
+        "/clinics/{clinic_id}/patients/{patient_id}/charges",
+        "/clinics/{clinic_id}/patients/{patient_id}/billing-summary",
+        "/clinics/{clinic_id}/charges/{charge_id}",
+        "/clinics/{clinic_id}/charges/{charge_id}/payments",
+        "/clinics/{clinic_id}/charges/{charge_id}/cancel",
+        "/clinics/{clinic_id}/payments/{payment_id}/reverse",
+        "/clinics/{clinic_id}/billing/summary",
+    )
+)
 _ACCESS_MESSAGE = '%s - "%s %s HTTP/%s" %d'
 
 
@@ -62,7 +74,10 @@ class SafeAccessFilter(logging.Filter):
         elif path in _STATIC_PATHS:
             target = path
         else:
-            target = "/[redacted]"
+            target = next(
+                (template for pattern, template in _BILLING_TEMPLATES if pattern.fullmatch(path)),
+                "/[redacted]",
+            )
         # Canonicalize even a changed template: sensitive URL text must not
         # survive in msg while AccessFormatter independently reads the args.
         record.msg = _ACCESS_MESSAGE

@@ -66,7 +66,7 @@
 | Settings | Environment-based configuration, απαιτούμενο signing secret και βασικό validation | [config.py](../../backend/app/core/config.py), [.env.example](../../.env.example)· όχι production validation/rotation lifecycle. |
 | Development containers | PostgreSQL, Uvicorn reload και Vite development server | [Compose](../../docker-compose.yml), [Backend Dockerfile](../../backend/Dockerfile), [Frontend Dockerfile](../../frontend/Dockerfile). |
 
-Δεν υπάρχει σήμερα service layer για Patient, MedicalRecord, Appointment ή Payment workflows. Patient resource-level tenant isolation είναι **PLANNED**, όχι ήδη παρεχόμενη προστασία από τα dependencies.
+Στο baseline του SECURITY-00C δεν υπήρχε service layer για Patient, MedicalRecord, Appointment ή Payment workflows. Το [Billing contract](../backend/BILLING-CONTRACT.md) καταγράφει την υλοποίηση και επαλήθευση των οικονομικών workflows στο BACKEND-05.
 
 OTP, application audit logging, rate limiting, production TLS, backup recovery και production hardening **δεν έχουν επαληθευθεί ως υλοποιημένα**. Το default server logging δεν αποτελεί audit trail. Το persistent volume δεν αποδεικνύει backup ή recovery.
 
@@ -158,7 +158,7 @@ flowchart LR
 | Patients | Clinic-owned demographics/contact data, scoped CRUD/search και administrative responses. Clinical content δεν επιστρέφεται αυτόματα από Patient list/detail για διοικητικούς callers. AMKA δεν λειτουργεί ως απόδειξη ταυτότητας ή ως δικαίωμα global lookup. |
 | Medical Records | Clinic/Patient-scoped clinical read/write με `medical_records.read` / `medical_records.write`, attribution και audit evidence. OWNER-only επιτρέπεται εντός Clinic· SECRETARY χωρίς πρόσθετο clinical role όχι. |
 | Appointments | Same-clinic Patient και doctor, διαχείριση κατάστασης/διάρκειας, επιτρεπόμενες μεταβολές και concurrency-safe conflict prevention. Cancellation/rescheduling eligibility ορίζεται πριν το Portal. |
-| Payments | Εσωτερικά clinic-scoped records, Patient και προαιρετικό Appointment, ποσό/method/time/notes και περιορισμένα statistics. Δεν εισάγονται invoices, receipts, tax/accounting integrations ή card-processing functionality. |
+| Billing | Εσωτερικές clinic-scoped χρεώσεις και πληρωμές με Patient και προαιρετικά Appointment και οριστικοποιημένο MedicalVisit. OWNER και SECRETARY βλέπουν τα οικονομικά στοιχεία ασθενών και καταχωρίζουν χρεώσεις και πληρωμές. Ακύρωση, αντιλογισμός και συγκεντρώσεις ολόκληρης της Clinic απαιτούν OWNER στην ίδια Clinic. Οι αποκρίσεις αποκλείουν κλινικά πεδία και AMKA. [Billing contract](../backend/BILLING-CONTRACT.md) |
 | Patient Portal | Ξεχωριστή AMKA + OTP verification, περιορισμένη patient session και μόνο upcoming appointments/eligible cancellation/rescheduling. Καμία medical-record πρόσβαση. |
 | Staff administration | Initial OWNER bootstrap, invitations και authorized membership/role changes. Server-side clinic scope και audited lifecycle· όχι ανάθεση roles από ανεξέλεγκτα registration fields. |
 
@@ -201,7 +201,7 @@ Services επιλύουν κάθε συνδεόμενο Patient, doctor, Appoint
 
 Ως database defense in depth, μπορούν να αξιολογηθούν future unique keys `(clinic_id, id)` και composite foreign keys από child objects. Πρόκειται για schema πρόταση που απαιτεί database design και migrations. Υφιστάμενα membership FKs δεν προστατεύουν ανύπαρκτα domain relationships.
 
-Ειδικά σε Payment με optional Appointment, η ίδια Clinic δεν αποδεικνύει ότι το Appointment αφορά τον επιλεγμένο Patient. Χρειάζεται πρόσθετο invariant στο service και όπου πρακτικό στη DB. Doctor assignment πρέπει να δείχνει σε clinic-valid doctor representation και να ελέγχει την κατάλληλη domain ιδιότητα· OWNER permission δεν δημιουργεί αυτή την ιδιότητα αυτόματα.
+Το Payment κληρονομεί τον Patient και το προαιρετικό Appointment από τη χρέωση. Composite foreign keys συνδέουν τη χρέωση με Appointment και MedicalVisit της ίδιας Clinic και του ίδιου Patient. Το service ελέγχει την οριστικοποίηση του MedicalVisit και τη συμβατότητα των δύο συνδέσεων. Doctor assignment πρέπει να δείχνει σε clinic-valid doctor representation και να ελέγχει την κατάλληλη domain ιδιότητα· OWNER permission δεν δημιουργεί αυτή την ιδιότητα αυτόματα.
 
 ### 9.3 PostgreSQL RLS
 
@@ -487,7 +487,7 @@ flowchart LR
 | Browser persistence | Memory-only παραμένει τρέχον. Cookie/session επιλογή θα απαιτούσε CSRF/cookie/origin design· δεν εγκρίνεται αυτόματη αλλαγή εδώ. |
 | Patient identity | Clinic-owned Patients ως ασφαλής αρχική κατεύθυνση· τυχόν global linkage χρειάζεται ρητή domain/privacy απόφαση. |
 | Clinical attribution | Acting User χωριστά από responsible Doctor είναι εγκεκριμένο. Schema, doctor-selection/validation και update/history rules pending χωρίς περιορισμό εγκεκριμένου OWNER access. |
-| Domain lifecycle | Doctor assignment, Patient deletion/history, Payment–Appointment–Patient consistency και bulk semantics pending. Permission `patients.delete` δεν ορίζει μόνη της hard-delete policy. |
+| Domain lifecycle | Doctor assignment, Patient deletion/history και bulk semantics αποτελούσαν ανοικτά θέματα στο SECURITY-00C. Το [Billing contract](../backend/BILLING-CONTRACT.md) καταγράφει την υλοποιημένη Payment–Appointment–Patient ακεραιότητα. |
 | Appointment concurrency | Επιλογή transaction/locking/constraint strategy πριν implementation. Απλό application pre-check δεν αρκεί για concurrent overlap prevention. |
 | OTP/Portal | Provider/channel, destination verification, policies, storage, session format και cancellation/rescheduling eligibility pending. |
 | Audit consistency | Transactional rows δίνουν mutation consistency· external sink βοηθά access separation αλλά έχει delivery/reconciliation κόστος. Denied attempts και audit-failure policy pending. |

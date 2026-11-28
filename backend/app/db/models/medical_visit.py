@@ -56,6 +56,7 @@ class MedicalVisit(Base):
         ForeignKeyConstraint(["created_by_user_id"], ["users.id"], name="fk_medical_visits_creator", ondelete="RESTRICT"),
         ForeignKeyConstraint(["finalized_by_user_id"], ["users.id"], name="fk_medical_visits_finalizer", ondelete="RESTRICT"),
         UniqueConstraint("clinic_id", "id", name="uq_medical_visits_clinic_id"),
+        UniqueConstraint("clinic_id", "patient_id", "id", name="uq_medical_visits_billing_identity"),
         UniqueConstraint("appointment_id", name="uq_medical_visits_appointment"),
         CheckConstraint("char_length(reason) > 0", name="ck_medical_visits_reason"),
         CheckConstraint("isfinite(visited_at)", name="ck_medical_visits_visited_at"),

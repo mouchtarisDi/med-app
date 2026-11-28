@@ -329,9 +329,9 @@
 #### CHK-019 — Ανήκει το optional Appointment ενός Payment στον επιλεγμένο Patient και στην ίδια Clinic;
 
 - **Priority:** P0
-- **Implementation status:** Planned
-- **Verification result:** Not verified
-- **Evidence:** Payment implementation απουσιάζει. Same-clinic ownership μόνο του δεν αποδεικνύει same-Patient consistency.
+- **Implementation status:** Existing
+- **Verification result:** Verified in disposable PostgreSQL and HTTP integration tests.
+- **Evidence:** Το Payment συνδέεται με Charge της ίδιας Clinic. Composite foreign keys του Charge ελέγχουν τον Patient και την Clinic για κάθε συνδεδεμένο Appointment ή MedicalVisit. [Billing contract](../backend/BILLING-CONTRACT.md)
 - **SEC references:** SEC-012, SEC-018
 - **TM references:** TM-009
 - **Verification method:** Same-clinic/wrong-Patient και cross-clinic combinations, μαζί με database enforcement όπου πρακτικό.

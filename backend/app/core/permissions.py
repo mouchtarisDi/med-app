@@ -18,6 +18,8 @@ class Permission(str, Enum):
     APPOINTMENTS_MANAGE = "appointments.manage"
     PAYMENTS_READ = "payments.read"
     PAYMENTS_MANAGE = "payments.manage"
+    CHARGES_CANCEL = "charges.cancel"
+    PAYMENTS_REVERSE = "payments.reverse"
     CLINIC_MANAGE_MEMBERS = "clinic.manage_members"
     CLINIC_SETTINGS = "clinic.settings"
 

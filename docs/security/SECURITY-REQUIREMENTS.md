@@ -346,6 +346,8 @@
 | `appointments.manage` | Ναι | Ναι | Ναι |
 | `payments.read` | Ναι | Όχι | Ναι |
 | `payments.manage` | Ναι | Όχι | Ναι |
+| `charges.cancel` | Ναι | Όχι | Όχι |
+| `payments.reverse` | Ναι | Όχι | Όχι |
 | `clinic.manage_members` | Ναι | Όχι | Όχι |
 | `clinic.settings` | Ναι | Όχι | Όχι |
 
@@ -353,7 +355,9 @@
 
 Η πρόσβαση OWNER σε clinical records είναι ρητή απόφαση, ακόμη και αν δεν είναι DOCTOR. Αυξάνει τον αριθμό προσώπων με πρόσβαση σε ιδιαίτερα ευαίσθητο περιεχόμενο και απαιτεί ενημέρωση πολιτικής ιδιωτικότητας, ασφαλές provisioning, audit trail και αρνητικά cross-clinic tests. Δεν εγκρίνει νομικά την πραγματική επεξεργασία. Η παρούσα εργασία δεν εισάγει εξαιρέσεις ή νέο ρόλο για να περιορίσει αυτή την απόφαση.
 
-Clinic context και RBAC είναι υλοποιημένα foundations που ελέγχονται μέσω **test-only routes**. T04/T06 ελέγχουν επίσης ότι αυτές οι διαδρομές δεν καταχωρίζονται στην production application. Resource-level Patient isolation και clinical endpoint enforcement δεν έχουν υλοποιηθεί.
+Στο baseline των security requirements, T04/T06 ελέγχουν το clinic context και RBAC μέσω **test-only routes** και επιβεβαιώνουν ότι αυτές οι διαδρομές δεν καταχωρίζονται στην application. Τα domain contracts καταγράφουν τους μεταγενέστερους ελέγχους σε πραγματικά endpoints.
+
+Το `payments.read` καλύπτει τα οικονομικά στοιχεία ασθενών και το `payments.manage` τη δημιουργία χρεώσεων και πληρωμών. Η ακύρωση χρέωσης και ο αντιλογισμός πληρωμής απαιτούν αντίστοιχα `charges.cancel` και `payments.reverse`. Οι συγκεντρώσεις ολόκληρης της Clinic απαιτούν επιπλέον τον ρόλο OWNER. Βλ. [Billing contract](../backend/BILLING-CONTRACT.md).
 
 ## 8. Απειλές και σχετικοί έλεγχοι
 

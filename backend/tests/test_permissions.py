@@ -9,7 +9,7 @@ ALL_PERMISSIONS = frozenset({
     "patients.read", "patients.create", "patients.update_basic", "patients.delete",
     "medical_records.read", "medical_records.write",
     "appointments.read", "appointments.manage", "payments.read", "payments.manage",
-    "clinic.manage_members", "clinic.settings",
+    "clinic.manage_members", "clinic.settings", "charges.cancel", "payments.reverse",
 })
 DOCTOR_PERMISSIONS = frozenset({
     "patients.read", "patients.create", "patients.update_basic",
@@ -29,7 +29,7 @@ UNION_PERMISSIONS = frozenset({
 
 def test_permission_catalog_is_exact():
     assert {permission.value for permission in Permission} == ALL_PERMISSIONS
-    assert len(Permission) == 12
+    assert len(Permission) == 14
 
 
 @pytest.mark.parametrize("role, expected", [

@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import text
 from app.db.session import get_db
 from app.api.appointments import router as appointments_router
+from app.api.billing import router as billing_router
 from app.api.auth import router as auth_router
 from app.api.medical_visits import router as medical_visits_router
 from app.api.patients import router as patients_router
@@ -17,6 +18,7 @@ app.include_router(auth_router)
 app.include_router(patients_router)
 app.include_router(appointments_router)
 app.include_router(medical_visits_router)
+app.include_router(billing_router)
 
 @app.get("/")
 def read_root():

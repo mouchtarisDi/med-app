@@ -127,6 +127,14 @@ def test_actual_patient_list_access_log(live_server, query, original):
     ("GET", "/clinics/279/patients/83/visits/10/history", "/clinics/{clinic_id}/patients/{patient_id}/visits/{visit_id}/history"),
     ("POST", "/clinics/279/patients/83/visits/10/finalize", "/clinics/{clinic_id}/patients/{patient_id}/visits/{visit_id}/finalize"),
     ("GET", "/clinics/279/patients/83/visits/synthetic-detail", "/[redacted]"),
+    ("POST", "/clinics/279/patients/83/charges", "/clinics/{clinic_id}/patients/{patient_id}/charges"),
+    ("GET", "/clinics/279/patients/83/billing-summary", "/clinics/{clinic_id}/patients/{patient_id}/billing-summary"),
+    ("GET", "/clinics/279/charges/83", "/clinics/{clinic_id}/charges/{charge_id}"),
+    ("POST", "/clinics/279/charges/83/payments", "/clinics/{clinic_id}/charges/{charge_id}/payments"),
+    ("POST", "/clinics/279/charges/83/cancel", "/clinics/{clinic_id}/charges/{charge_id}/cancel"),
+    ("POST", "/clinics/279/payments/83/reverse", "/clinics/{clinic_id}/payments/{payment_id}/reverse"),
+    ("GET", "/clinics/279/billing/summary", "/clinics/{clinic_id}/billing/summary"),
+    ("POST", "/clinics/279/charges/synthetic-id/payments", "/[redacted]"),
 ])
 def test_actual_access_logs_use_safe_targets(live_server, method, path, logged):
     client, output, _ = live_server
